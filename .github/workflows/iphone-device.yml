@@ -36,7 +36,7 @@ jobs:
           minimum_os=$(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$app/Info.plist")
           printf 'Minimum iOS: %s\n' "$minimum_os"
           test "${minimum_os%%.*}" -le 16
-          xcrun lipo -verify_arch arm64 "$app/$executable"
+          test "$(xcrun lipo -archs "$app/$executable")" = arm64
           staging="$RUNNER_TEMP/phonebox-ipa"
           mkdir -p "$staging/Payload"
           ditto "$app" "$staging/Payload/PhoneBox.app"
