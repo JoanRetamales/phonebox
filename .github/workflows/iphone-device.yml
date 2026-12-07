@@ -1,0 +1,49 @@
+name: Build PhoneBox for iPhone
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ios/PhoneBox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build for an arm64 iPhone
+        run: |
+          xcodebuild -project PhoneBox.xcodeproj -scheme PhoneBox \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Verify and package the unsigned app
+        run: |
+          app=build/Build/Products/Release-iphoneos/PhoneBox.app
+          test -s "$app/www/index.html"
+          test -s "$app/www/main.js"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          minimum_os=$(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$app/Info.plist")
+          printf 'Minimum iOS: %s\n' "$minimum_os"
+          test "${minimum_os%%.*}" -le 16
+          xcrun lipo -verify_arch arm64 "$app/$executable"
+          staging="$RUNNER_TEMP/phonebox-ipa"
+          mkdir -p "$staging/Payload"
+          ditto "$app" "$staging/Payload/PhoneBox.app"
+          ditto -c -k --keepParent "$staging/Payload" "$staging/PhoneBox-iPhone-unsigned.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneBox-iPhone-unsigned
+          path: ${{ runner.temp }}/phonebox-ipa/PhoneBox-iPhone-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
